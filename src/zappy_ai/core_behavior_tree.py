@@ -109,7 +109,7 @@ class NOT(BTNode):
 
     def run(self, object, log_seq=[]):
         log_seq = log_seq.copy() + [self.name]
-        w = self.A1.run(object)
+        w = self.A1.run(object, log_seq)
         if w == Status.F:
             self._last_return = Status.S
             return Status.S

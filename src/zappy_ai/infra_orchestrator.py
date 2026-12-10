@@ -48,7 +48,7 @@ class Orchester():
                         input = b""
                     self.process_input(input)
                     self.agent.food_update()
-                    if self.agent.starting >= 3:
+                    if self.agent.starting == 3:
                         if self.can_put_into_queue():
                             self.plan.run(self.agent)
                     message = self.agent.generate_message(args)
