@@ -9,5 +9,4 @@ supervi*
 .eggs/
 build/
 dist/
-external/
-.local/
+client
