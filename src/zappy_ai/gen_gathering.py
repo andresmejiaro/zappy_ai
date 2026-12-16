@@ -150,7 +150,7 @@ def resource_choose(resources: dict, n=3) -> dict:
             result[x] = 1
         else:
             result[x] += 1
-    return resources
+    return result
 
 
 def level_up_party_size(lv):

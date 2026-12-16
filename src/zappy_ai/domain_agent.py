@@ -12,7 +12,7 @@ SOUND_DIRECTIONS = list(map(
     np.array, [[1, 0],
                [1, -1],
                [0, -1],
-               [-1, 1],
+               [-1, -1],
                [-1, 0],
                [-1, 1],
                [0, 1],
@@ -42,7 +42,7 @@ class Agent():
         self.ok_debt = 0
         self.level = 1  # level
         self.objects_countdown = None  # timeouts of seen parts of the map
-        self.last_turn = -1  # for control of timeouts last seen turn
+        self.last_turn = 0  # for control of timeouts last seen turn
         self.name = os.getpid()  # give yourself a name
         self.ppl_timeouts = {}
         self.ppl_lv = {}  # agents
@@ -149,7 +149,7 @@ class Agent():
                             self.objects[x][y] = [
                                 w for w in self.objects[x][y] if w != key]
 
-    def ppl_cooldown(self):
+    def ppl_cooldown(self, time_diff=0):
         diff = {
             key: value -
             self.turn for key,
@@ -160,8 +160,11 @@ class Agent():
                 self.ppl_timeouts.pop(key, None)
                 self.ppl_lv.pop(key, None)
                 self.ppl_inventories.pop(key, None)
+                if key == self.queen:
+                    self.queen = None
+                    self.marco_polo_target = None
+                    self.marco_polo_confirm = 0
 
-        time_diff = self.turn - self.last_turn
         for k in self.ppl_inventories:
             self.ppl_inventories[k]["nourriture"] -= 1.2 * time_diff / (126)
 
@@ -189,7 +192,7 @@ class Agent():
             self.level_up_cooldown = None
             self.level_up = False
         self.objects_cooldown()
-        self.ppl_cooldown()
+        self.ppl_cooldown(time_diff)
 
     def avance_processer(self, command, x=None):
         self.pos += DIRECTIONS[self.facing]
@@ -222,10 +225,13 @@ class Agent():
         self.resolve_from_running_routine(x, status)
 
     def pose_processer(self, command, x, status="ok"):
-        if status == "ok":
-            things = x.split()
-            print(f"Dropping {things[1]}")
-            self.inventory[things[1]] -= 1
+        things = x.split()
+        if len(things) >= 2:
+            if status == "ok":
+                print(f"Dropping {things[1]}")
+                self.inventory[things[1]] = max(0, self.inventory.get(things[1], 0) - 1)
+            elif status == "ko":
+                self.inventory[things[1]] = 0
         self.turn += 7
         self.resolve_from_running_routine(x, status)
 
@@ -297,6 +303,8 @@ class Agent():
                 y = self.running_routine.pop(i)
                 y.append(status)
                 self.resolved_queue.append(y)
+                if len(self.resolved_queue) > 512:
+                    del self.resolved_queue[:-256]
                 break
 
     def voir_processer(self, command: str):
@@ -412,7 +420,20 @@ class Agent():
             return self.niveau_actuel_processer
         if command.startswith("message"):
             return self.message_processer
+        if command.startswith("deplacement"):
+            return self.deplacement_processer
         return lambda x: None
+
+    def deplacement_processer(self, command):
+        token = command.replace(":", " ").split()
+        if len(token) < 2:
+            return
+        raw = token[-1].strip()
+        if raw.isdigit():
+            k = int(raw)
+            if 1 <= k <= 8:
+                delta = -self.sound_directionf(k)
+                self.pos = (self.pos + delta) % self.size
 
     def numeric_processer(self, command):
         self.nb_client = int(command)
@@ -493,7 +514,10 @@ class Agent():
             self.queen = sender
         if self.queen > sender:
             return
-        self.queen = sender
+        if self.queen != sender:
+            self.queen = sender
+            self.marco_polo_target = None
+            self.marco_polo_confirm = 0
         self.sound_direction = direction
         self.pos_at_sound = self.pos.copy()
         needs = message_dict.get("needs", {})
