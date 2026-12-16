@@ -51,6 +51,7 @@ class Agent():
         self.free_egg = True
         self.queen_reset()
         self.nb_client = 0
+        self.dead = False
 
     def queen_reset(self):
         self.sound_direction = None
@@ -288,7 +289,7 @@ class Agent():
         pass
 
     def mort_processer(self, command):
-        pass
+        self.dead = True
 
     def resolve_from_running_routine(self, command, status="ok"):
         for i in range(len(self.running_routine)):
