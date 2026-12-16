@@ -180,7 +180,7 @@ class Agent():
         time_diff = self.turn - self.last_turn
         self.inventory["nourriture"] -= 1.2 * time_diff / (126)
         if time_diff > 0:
-            print(f"food: {self.inventory["nourriture"]}")
+            print(f"food: {self.inventory['nourriture']}")
             self.update_tree = True
         self.last_turn = self.turn
         if self.level_up_cooldown is not None and self.turn - \
@@ -228,8 +228,10 @@ class Agent():
         self.turn += 7
         self.resolve_from_running_routine(x, status)
 
-    def expulse_processer(self, command, x=None):
-        pass
+    def expulse_processer(self, command, x=None, status="ok"):
+        if x is not None:
+            self.turn += 7
+            self.resolve_from_running_routine(x, status)
 
     def broadcast_processer(self, command, x=None):
         self.turn += 7
@@ -273,6 +275,8 @@ class Agent():
                     x = self.running_routine[i]
                     okaiable_commands[j](command, x[0], "ko")
                     return
+        if not self.running_routine:
+            return
         print(
             f"ko for unknown command most likely {self.running_routine[0][0]}")
         self.resolve_from_running_routine(self.running_routine[0][0], "ko")
@@ -303,6 +307,8 @@ class Agent():
             if w >= len(contents):
                 break
             for y in range(2 * x + 1):
+                if w >= len(contents):
+                    break
                 coord = self.pos + x * front_dir + (y - x) * (-left_dir)
                 coord = coord.tolist()
                 self.objects[coord[0] %
@@ -318,37 +324,60 @@ class Agent():
 
     def inventaire_processer(self, command):
         contents = command.removeprefix("{").removesuffix("}").split(",")
-        self.inventory = {}
+        parsed = {}
         for content in contents:
             a = content.split()
-            self.inventory[a[0]] = int(a[1])
+            if len(a) != 2:
+                continue
+            try:
+                parsed[a[0]] = int(a[1])
+            except ValueError:
+                continue
+        if parsed:
+            self.inventory.update(parsed)
         self.turn += 1
         self.resolve_from_running_routine("inventaire")
         return
 
     def bracket_processer(self, command):
-        for i in range(len(self.running_routine)):
-            if self.running_routine[i][0] in ["voir", "inventaire"]:
+        x = None
+        for entry in self.running_routine:
+            if entry[0] in ["voir", "inventaire"]:
+                x = entry
                 break
-        x = self.running_routine[i]
+        if x is None:
+            return
         if x[0] == "voir":
             self.voir_processer(command)
-        if x[0] == "inventaire":
+        elif x[0] == "inventaire":
             self.inventaire_processer(command)
 
     def niveau_actuel_processer(self, command):
         levels = command.split(":")
-        self.level = int(levels[1])
+        if len(levels) < 2:
+            return
+        try:
+            self.level = int(levels[1].strip())
+        except ValueError:
+            return
         self.queen_reset()
         self.turn += 300
         self.resolve_from_running_routine("incantation")
 
     def message_processer(self, command):
         split_command1 = command.split(",", maxsplit=1)
-        direction = int(split_command1[0].split()[1])
+        if len(split_command1) != 2:
+            return
+        header = split_command1[0].split()
+        if len(header) < 2:
+            return
+        try:
+            direction = int(header[1])
+        except ValueError:
+            return
         message = split_command1[1]
         self.party_message_processer(message, direction)
-        self.alive_processer(message)  # new
+        self.alive_processer(message)
 
     def alive_processer(self, message):
         try:
@@ -356,12 +385,14 @@ class Agent():
         except Exception as e:
             print(f"Could not decript message {e}")
             return
+        if not isinstance(message_dict, dict):
+            return
         who = message_dict.get("name", None)
         lvl = message_dict.get("lvl", -1)
-        if who is None:
+        if not isinstance(who, int):
             return
         self.ppl_timeouts[who] = self.turn
-        if lvl != -1:
+        if isinstance(lvl, int) and lvl != -1:
             self.ppl_lv[who] = lvl
 
     def processer_select(self, command: str):
@@ -374,7 +405,7 @@ class Agent():
             return static_responses[command]
         if command[0] == '{':
             return self.bracket_processer
-        if command.isnumeric():
+        if command.isascii() and command.isdigit():
             return self.numeric_processer
         if command.startswith("niveau actuel"):
             return self.niveau_actuel_processer
@@ -445,6 +476,8 @@ class Agent():
         except Exception as e:
             print(f"Could not decript message {e}")
             return
+        if not isinstance(message_dict, dict):
+            return
         kind = message_dict.get("kind")
         if kind is not None and kind in processers.keys():
             processers[kind](message_dict, direction)
@@ -452,30 +485,40 @@ class Agent():
         print("Recieved random broadcast")
 
     def bc_incantation_ready(self, message_dict, direction):
-        if self.queen is None:
-            self.queen = message_dict["name"]
-        if self.queen > message_dict["name"]:
+        sender = message_dict.get("name")
+        if not isinstance(sender, int):
             return
-        self.queen = message_dict["name"]
+        if self.queen is None:
+            self.queen = sender
+        if self.queen > sender:
+            return
+        self.queen = sender
         self.sound_direction = direction
         self.pos_at_sound = self.pos.copy()
-        self.needs = message_dict.get("needs", {})
-        self.fork = message_dict.get("fork", False)
+        needs = message_dict.get("needs", {})
+        self.needs = needs if isinstance(needs, dict) else {}
+        self.fork = bool(message_dict.get("fork", False))
         self.queen_food = message_dict.get("food", 0)
-        self.queen_fishing = message_dict.get("fishing", False)
+        self.queen_fishing = bool(message_dict.get("fishing", False))
         if direction == 0:
             self.marco_polo_target = self.pos.copy()
             self.marco_polo_confirm += 1
         elif np.array_equal(self.marco_polo_target, self.pos):
             self.marco_polo_target = None
-        if self.name in message_dict.get("level_up", []):
+        level_up_list = message_dict.get("level_up", [])
+        if isinstance(level_up_list, list) and self.name in level_up_list:
             self.level_up = True
             self.level_up_cooldown = self.turn
 
     def bc_inventory_processer(self, message_dict, direction):
         member = message_dict.get("name")
         inventory = message_dict.get("inventory")
-        self.ppl_inventories[member] = inventory.copy()
+        if not isinstance(member, int) or not isinstance(inventory, dict):
+            return
+        inv_copy = inventory.copy()
+        if "nourriture" not in inv_copy:
+            inv_copy["nourriture"] = 0
+        self.ppl_inventories[member] = inv_copy
 
     def queen_needs_generator(self):
         needs = self.drone_needs()
@@ -539,7 +582,8 @@ class Agent():
                     lvl_players = [
                         player for player,
                         level in known_players.items() if level == lvl +
-                        1 and self.ppl_inventories[player]["nourriture"] > 12]
+                        1 and player in self.ppl_inventories and
+                        self.ppl_inventories[player].get("nourriture", 0) > 12]
                     if len(lvl_players) < ggat.level_up_party_size(lvl + 1):
                         continue
                     for _ in range(ggat.level_up_party_size(lvl + 1)):
