@@ -281,10 +281,15 @@ role_selector = if_else_node(
     drone_logic,
     "role selector node")
 
-lv2 = ct.AND_P([ct.GEN(lambda x: ggat.pick_up(
-    x, "linemate", just_go=True)), gen_interaction("incantation")])
+lv2 = ct.GEN(
+    lambda _: ct.AND_P([ct.GEN(lambda x: ggat.pick_up(
+        x, "linemate", just_go=True)), gen_interaction("incantation")]),
+    "lv2 generator")
 
-first = if_else_node(lambda x: x.level < 2, lv2, false_node)
+first = if_else_node(
+    lambda x: x.level < 2 and x.inventory["nourriture"] >= 4,
+    lv2,
+    false_node)
 
 connect_nbr = if_else_node(
     lambda x: random.random() < 0.01,
