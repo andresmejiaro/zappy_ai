@@ -1,114 +1,58 @@
-# Zappy AI — Dev Setup (src layout)
+# Zappy AI
 
-use with server: https://github.com/PepeSegura/zappy
-and graphic client: https://github.com/Tagamydev/ZAPPY_GC
+Autonomous Python AI client for the 42 Zappy project.
 
+## Requirements
 
-Minimal instructions to **install**, **uninstall/recompile**, and **run**.
+- Python >= 3.10
+- `numpy` (declared in `pyproject.toml`)
 
----
-
-## Prereqs
-
-* Python ≥ 3.10
-* Virtual env recommended
+## Setup
 
 ```bash
-python -m venv .venv
+python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -U pip setuptools wheel
+python -m pip install -e .
 ```
-
----
-
-## Project layout (expected)
-
-```
-zappy_ai/                  # repo root
-  pyproject.toml
-  src/
-    zappy_ai/
-      __init__.py
-      client.py            # launcher module (preferred)
-      ...                  # other modules
-```
-
-> Imports should be package-qualified, e.g. `from zappy_ai.foo import bar`.
-
----
-
-## Install (editable)
-
-Installs the package so imports work from anywhere in the repo.
-
-```bash
-pip install -e .
-```
-
-Verify:
-
-```bash
-python -c "import zappy_ai, sys; print('OK:', zappy_ai.__file__)"
-```
-
----
 
 ## Run
 
-Preferred (module):
+Run as a Python module:
 
 ```bash
-python -m zappy_ai.client
+python -m zappy_ai.client -p 4242 -n pollo -h 127.0.0.1
 ```
 
----
-
-## Uninstall / “recompile” (clean rebuild)
-
-Use this when entry points or package metadata changed, or if imports look stale.
+Or build the standalone zipapp executable with Make:
 
 ```bash
-pip uninstall -y zappy_ai
-pip install -e .
+make VENV=.venv
+./client -p 4242 -n pollo -h 127.0.0.1
 ```
 
-If things still look weird:
+Run multiple clients in parallel:
 
 ```bash
-find . -maxdepth 2 -name "*.egg-info" -print -delete
-pip cache purge
-pip install -e .
+make run-clients VENV=.venv HOST=127.0.0.1 PORT=4242 NAME=pollo N=6
 ```
 
----
+## Layout
 
-## Common errors
-
-**`ModuleNotFoundError: No module named 'zappy_ai'`**
-
-* Ensure `src/zappy_ai/__init__.py` exists.
-* Check `pyproject.toml` includes:
-
-  ```toml
-  [tool.setuptools]
-  package-dir = {"" = "src"}
-
-  [tool.setuptools.packages.find]
-  where = ["src"]
-  include = ["zappy_ai*"]
-  ```
-* Re-run the clean rebuild steps above.
-
-**Relative imports fail when running files directly**
-
-* Run with `-m`: `python -m zappy_ai.client` (don’t `python src/zappy_ai/client.py`).
-
----
-
-## Dev tip (optional)
-
-For ad-hoc scripts/tests without reinstalling:
-
-```bash
-PYTHONPATH=src python -m pytest   # or: PYTHONPATH=src python your_script.py
+```text
+zappy_ai/
+├── Makefile
+├── pyproject.toml
+└── src/
+    └── zappy_ai/
+        ├── __init__.py
+        ├── client.py
+        ├── core_behavior_tree.py
+        ├── domain_agent.py
+        ├── gen_common.py
+        ├── gen_gathering.py
+        ├── gen_movement.py
+        ├── gen_teaming.py
+        ├── infra_orchestrator.py
+        └── master_plan.py
 ```

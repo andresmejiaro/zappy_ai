@@ -122,33 +122,33 @@ def roam(agent: Agent):
          gen_interaction("voir"),
          gen_interaction("droite"),
          gen_interaction("voir")]
-    return ct.AND(actions=r, name="roam master node infobased")
+    return ct.AND_P(actions=r, name="roam master node infobased")
 
 
 def marco_polo_step(agent: Agent):
     if agent.marco_polo_target is not None:
-        target = agent.marco_polo_target
+        target = agent.marco_polo_target.copy()
     elif agent.sound_direction is not None:
-        target = agent.sound_directionf(
-            agent.sound_direction) + agent.pos_at_sound
+        target = (agent.sound_directionf(
+            agent.sound_direction) + agent.pos_at_sound) % agent.size
     else:
         return ct.LOGIC(lambda x: False, "No direction to step")
     print(f"pos: {agent.pos} to: {target}")
-    agent.marco_polo_target = None
-    agent.sound_direction = None
-    return ct.GEN(
-        lambda x: move_to(
-            target,
-            x),
-        "step towards screamer, marco_polo_step main node")
+
+    def clear_step(x):
+        x.sound_direction = None
+        return True
+
+    return ct.AND_P([
+        ct.GEN(lambda x: move_to(target, x), "step towards screamer, marco_polo_step main node"),
+        ct.LOGIC(clear_step, "clear sound direction after step")
+    ], "marco_polo_step sequence")
 
 
 def marco_polo_follower(agent: Agent):
     do_i_have_direction = ct.LOGIC(
-        lambda x: x.sound_direction is not None,
+        lambda x: x.sound_direction is not None or x.marco_polo_target is not None,
         name="do i have direction")
-    # am I there is more layered than before le old sound_direction is zero
-    # does not cut it
     is_the_it_inside_the_house = ct.LOGIC(
         lambda x: x.sound_direction == 0,
         name="is the direction 0?")
@@ -161,10 +161,7 @@ def marco_polo_follower(agent: Agent):
                 is_the_it_inside_the_house,
                 gen_interaction("voir"),
                 is_anyone_here,
-                is_the_it_inside_the_house,
-                gen_interaction(
-                    "prend",
-                    "nourriture")],
+                is_the_it_inside_the_house],
             "am i there logic"),
         "am I there generator (for reset)")
     move = ct.GEN(marco_polo_step, "generator for marco polo step")
